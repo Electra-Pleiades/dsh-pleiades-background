@@ -20,11 +20,11 @@
       "versions": [
         {
           "version": "1.0.0",
-          "publishTimestamp": 1797872666,
+          "publishTimestamp": 1797872714,
           "source": {
             "type": "git",
             "url": "https://github.com/Electra-Pleiades/dsh-pleiades-background.git",
-            "commit": "7ad4382abe7bcea2d4fad2157f01a49b9513f209"
+            "commit": "43fe524f09a52ea79bc7b91856bbd1cde14bded3"
           },
           "engines": {
             "dsh": "^0.3.0-rc.4"
