@@ -1,0 +1,59 @@
+{
+  "name": "dsh-pleiades-background",
+  "version": "1.0.0",
+  "description": "A blue-white Pleiades and Taurus star-atlas theme background for DeepSeek Harness, with light and dark palettes, stardust, meteors and a Crab Nebula accent.",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://github.com/Electra-Pleiades/dsh-pleiades-background#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Electra-Pleiades/dsh-pleiades-background.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Electra-Pleiades/dsh-pleiades-background/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh-plugin",
+    "dsh-theme",
+    "pleiades",
+    "starfield",
+    "theme-background"
+  ],
+  "engines": {
+    "dsh": "^0.3.0-rc.4"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "assets",
+    "src",
+    "scripts",
+    "README.md",
+    "NOTICE.md",
+    "LICENSE",
+    "market"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-theme"
+      ]
+    }
+  }
+}
