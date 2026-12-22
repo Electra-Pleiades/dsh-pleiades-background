@@ -792,6 +792,70 @@ body [data-slot="sidebar"] > div {
   background-size: 280px 320px, min(280px, 96%) auto, 100% 100%, 100% 100%;
 }
 
+/* Taurus lives in a bottom-left rectangle of the sidebar. When a long
+   workspace/session list reaches that rectangle, repaint it above the list
+   with exactly the same star layers and geometry as the sidebar itself.
+   The list is masked softly to the dock's top edge; short lists activate
+   neither layer, so their resting sidebar is untouched. */
+body [data-slot="sidebar"] > div[data-pleiades-taurus-dock] {
+  position: relative;
+}
+body [data-slot="sidebar"] > div[data-pleiades-taurus-dock]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: inherit;
+  -webkit-clip-path: inset(var(--plb-taurus-dock-top, 100%) 0 var(--plb-taurus-dock-bottom, 0px) 0);
+  clip-path: inset(var(--plb-taurus-dock-top, 100%) 0 var(--plb-taurus-dock-bottom, 0px) 0);
+}
+body [data-slot="sidebar"] > div[data-pleiades-taurus-dock] [data-pleiades-taurus-scroll] {
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - var(--plb-taurus-dock-distance, 0px) - var(--plb-taurus-dock-fade, 56px)),
+    transparent calc(100% - var(--plb-taurus-dock-distance, 0px))
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - var(--plb-taurus-dock-distance, 0px) - var(--plb-taurus-dock-fade, 56px)),
+    transparent calc(100% - var(--plb-taurus-dock-distance, 0px))
+  );
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  /* One extra wheel tick at the bottom must not chain into the outer page
+     and let the host re-layout/reset the list back to the top. */
+  overscroll-behavior: contain;
+}
+body [data-slot="sidebar"] > div[data-pleiades-taurus-dock] [data-pleiades-taurus-room] {
+  /* The host can add a second, inner scroller at the bottom of the list and
+     clip its rows before the outer mask reaches them. Give that inner box its
+     own short fade and just enough room for the last row to clear it. */
+  overflow-y: auto;
+  padding-bottom: calc(var(--plb-taurus-dock-distance, 0px) + var(--plb-taurus-dock-fade, 56px));
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - var(--plb-taurus-dock-fade, 56px)),
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    #000 0,
+    #000 calc(100% - var(--plb-taurus-dock-fade, 56px)),
+    transparent 100%
+  );
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  overscroll-behavior: contain;
+}
+
 body :is([role="dialog"][aria-modal="true"], [role="alertdialog"]) {
   background-image: var(--plb-dust-dialog), var(--plb-motif-pleiades), var(--plb-ambient-meteors);
   background-repeat: repeat, no-repeat, no-repeat;
@@ -1266,6 +1330,220 @@ div[data-phase]:has(> [data-slot="conversation.header"]):has([data-pleiades-back
             document.documentElement.style.removeProperty('--plb-conversation-header-height');
             for (const element of states.keys()) clearProps(element);
             states.clear();
+          };
+        });
+
+        // Keep the Taurus rectangle — and every star layer drawn inside it —
+        // above a session list that has grown down to the dock. The dock is
+        // measured from the live sidebar, so the mask lands exactly on the
+        // motif's top edge in both themes and at any window height. A short
+        // list never reaches that edge and therefore activates neither layer.
+        ctx.effect(() => {
+          const DOCK_TOP_OFFSET = 70;
+          const MOTIF_RATIO = 240 / 380;
+          const FADE = 56;
+          let frame = 0;
+          let root;
+          let scrollNode;
+          let roomNode;
+          let appliedKey = '';
+          let observedRoot = null;
+          let observedScroll = null;
+          let observedRoom = null;
+          let scrollListenerRoot = null;
+          const geometry = new ResizeObserver(schedule);
+          const mutations = new MutationObserver(schedule);
+          const inerted = new Set();
+
+          const releaseShield = () => {
+            for (const element of inerted) element.inert = false;
+            inerted.clear();
+          };
+
+          const applyShield = (dockTop) => {
+            const covered = new Set();
+            for (const element of scrollNode.querySelectorAll('[role="treeitem"], button, a[href], input, select, textarea, [tabindex]')) {
+              const box = element.getBoundingClientRect();
+              // Only elements whose own top edge is inside the dock. Using the
+              // bottom edge here would also mark a wrapping tree/list container
+              // as inert, disabling every visible row (and scrolling) at once.
+              if (box.width > 0 && box.height > 0 && box.top >= dockTop - 0.5) covered.add(element);
+            }
+            for (const element of inerted) {
+              if (covered.has(element)) continue;
+              element.inert = false;
+              inerted.delete(element);
+            }
+            for (const element of covered) {
+              if (element.inert) continue;
+              element.inert = true;
+              inerted.add(element);
+            }
+            const focused = document.activeElement;
+            if (focused instanceof HTMLElement && focused.closest('[inert]')) focused.blur();
+          };
+
+          const removeDock = () => {
+            releaseShield();
+            if (appliedKey === '') return;
+            if (root) {
+              root.removeAttribute('data-pleiades-taurus-dock');
+              root.style.removeProperty('--plb-taurus-dock-top');
+              root.style.removeProperty('--plb-taurus-dock-bottom');
+              root.style.removeProperty('--plb-taurus-dock-distance');
+              root.style.removeProperty('--plb-taurus-dock-fade');
+            }
+            if (scrollNode) scrollNode.removeAttribute('data-pleiades-taurus-scroll');
+            if (roomNode) roomNode.removeAttribute('data-pleiades-taurus-room');
+            appliedKey = '';
+          };
+
+          const retarget = () => {
+            if (observedRoot === (root ?? null) && observedScroll === (scrollNode ?? null) && observedRoom === (roomNode ?? null)) return;
+            geometry.disconnect();
+            observedRoot = root ?? null;
+            observedScroll = scrollNode ?? null;
+            observedRoom = roomNode ?? null;
+            if (observedRoot) geometry.observe(observedRoot);
+            if (observedScroll) geometry.observe(observedScroll);
+            if (observedRoom) geometry.observe(observedRoom);
+            if (scrollListenerRoot !== observedRoot) {
+              if (scrollListenerRoot) scrollListenerRoot.removeEventListener('scroll', schedule, true);
+              scrollListenerRoot = observedRoot;
+              if (scrollListenerRoot) scrollListenerRoot.addEventListener('scroll', schedule, { capture: true, passive: true });
+            }
+          };
+
+          function sync() {
+            frame = 0;
+            const nextRoot = document.querySelector('[data-slot="sidebar"] > div');
+            if (nextRoot !== root) {
+              removeDock();
+              root = nextRoot ?? undefined;
+              scrollNode = undefined;
+              roomNode = undefined;
+            }
+            if (!root) {
+              retarget();
+              return;
+            }
+
+            const tree = root.querySelector('[role="tree"]');
+            let nextScroll;
+            let nextRoom;
+            let hiddenRoom;
+            if (tree !== null) {
+              // Keep the outermost scrollable ancestor. The host can temporarily
+              // expose a second, inner scroller at the bottom of the list;
+              // following that switch would reset scrollTop and jump to the top.
+              for (let node = tree; node && node !== root; node = node.parentElement) {
+                const overflow = getComputedStyle(node).overflowY;
+                if ((overflow === 'auto' || overflow === 'scroll') && node.clientHeight > 0) {
+                  if (!nextRoom) nextRoom = node;
+                  nextScroll = node;
+                } else if (overflow === 'hidden' && !hiddenRoom && node.clientHeight > 0 && node.scrollHeight > node.clientHeight) {
+                  // The host normally keeps this list wrapper clipped. It only
+                  // becomes another scroller after the outer one reaches its
+                  // end; if the outer container has no range at all, use this
+                  // clipped wrapper as a fallback by letting it scroll itself.
+                  hiddenRoom = node;
+                }
+              }
+            }
+            if (nextRoom === nextScroll) nextRoom = undefined;
+            if (!nextScroll) {
+              for (const candidate of root.querySelectorAll('div')) {
+                if (candidate.clientHeight < 1) continue;
+                const overflow = getComputedStyle(candidate).overflowY;
+                if ((overflow === 'auto' || overflow === 'scroll') && candidate.scrollHeight > candidate.clientHeight) {
+                  nextScroll = candidate;
+                  break;
+                }
+              }
+              nextRoom = undefined;
+              hiddenRoom = undefined;
+            }
+            if (nextScroll && !nextRoom && hiddenRoom && nextScroll.scrollHeight <= nextScroll.clientHeight + 1) {
+              nextRoom = hiddenRoom;
+            }
+            if (nextScroll !== scrollNode || nextRoom !== roomNode) {
+              removeDock();
+              scrollNode = nextScroll;
+              roomNode = nextRoom;
+            }
+            retarget();
+            if (!scrollNode) {
+              removeDock();
+              return;
+            }
+
+            const rootRect = root.getBoundingClientRect();
+            const scrollRect = scrollNode.getBoundingClientRect();
+            if (rootRect.width < 40 || rootRect.height < 40 || scrollRect.height < 20) {
+              removeDock();
+              return;
+            }
+
+            let treeBottom = 0;
+            for (const candidate of root.querySelectorAll('[role="tree"]')) {
+              treeBottom = Math.max(treeBottom, candidate.getBoundingClientRect().bottom);
+            }
+            const motifWidth = Math.min(280, rootRect.width * 0.96);
+            const motifHeight = motifWidth * MOTIF_RATIO;
+            const dockTop = rootRect.bottom - DOCK_TOP_OFFSET - motifHeight;
+            const dockBottomInset = rootRect.bottom - scrollRect.bottom;
+            const distance = scrollRect.bottom - dockTop;
+            // Compare against the unscrolled content edge: after scrolling the
+            // tree upward, its current bottom can be above the dock while the
+            // list still reaches into it at rest. Using the scrolled position
+            // would drop the dock (and its scroll room) and snap the list back.
+            const contentBottom = treeBottom + scrollNode.scrollTop + (roomNode?.scrollTop ?? 0);
+            const overlaps = contentBottom > dockTop + 0.5 && distance > 0.5;
+            if (!overlaps) {
+              removeDock();
+              return;
+            }
+
+            const values = [
+              Math.max(0, dockTop - rootRect.top).toFixed(2),
+              Math.max(0, dockBottomInset).toFixed(2),
+              distance.toFixed(2),
+              FADE,
+            ];
+            const key = values.join('|');
+            if (key !== appliedKey) {
+              root.style.setProperty('--plb-taurus-dock-top', `${values[0]}px`);
+              root.style.setProperty('--plb-taurus-dock-bottom', `${values[1]}px`);
+              root.style.setProperty('--plb-taurus-dock-distance', `${values[2]}px`);
+              root.style.setProperty('--plb-taurus-dock-fade', `${values[3]}px`);
+              scrollNode.setAttribute('data-pleiades-taurus-scroll', '');
+              if (roomNode) roomNode.setAttribute('data-pleiades-taurus-room', '');
+              root.setAttribute('data-pleiades-taurus-dock', '');
+              appliedKey = key;
+            }
+            applyShield(dockTop);
+          }
+
+          function schedule() {
+            if (frame !== 0) return;
+            frame = requestAnimationFrame(sync);
+          }
+
+          mutations.observe(document.documentElement, {
+            childList: true,
+            subtree: true,
+            attributes: true,
+            attributeFilter: ['style', 'class', 'hidden', 'aria-expanded', 'aria-hidden'],
+          });
+          window.addEventListener('resize', schedule);
+          schedule();
+          return () => {
+            if (frame !== 0) cancelAnimationFrame(frame);
+            geometry.disconnect();
+            mutations.disconnect();
+            window.removeEventListener('resize', schedule);
+            if (scrollListenerRoot) scrollListenerRoot.removeEventListener('scroll', schedule, true);
+            removeDock();
           };
         });
 
