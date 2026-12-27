@@ -1,7 +1,7 @@
 {
   "name": "dsh-pleiades-background",
-  "version": "1.0.1",
-  "description": "A blue-white Pleiades and Taurus star-atlas theme background for DeepSeek Harness, with light and dark palettes, stardust, meteors and a Crab Nebula accent.",
+  "version": "1.0.4",
+  "description": "A blue-white Pleiades and Taurus star-atlas theme for DeepSeek Harness 0.3-0.4, with light and dark palettes, stardust, meteors, and refined Crab Nebula and soft-gradient accents on the redesigned Plugins page.",
   "type": "module",
   "license": "MIT",
   "homepage": "https://github.com/Electra-Pleiades/dsh-pleiades-background#readme",
@@ -12,16 +12,8 @@
   "bugs": {
     "url": "https://github.com/Electra-Pleiades/dsh-pleiades-background/issues"
   },
-  "keywords": [
-    "deepseek-harness",
-    "dsh-plugin",
-    "dsh-theme",
-    "pleiades",
-    "starfield",
-    "theme-background"
-  ],
   "engines": {
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.3.0-rc.4 || ^0.4.0-rc.1"
   },
   "exports": {
     ".": "./index.js",

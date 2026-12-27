@@ -739,6 +739,24 @@ window.__ModuleLoader__.load({
     rgba(44, 96, 140, 0.13) 36%,
     rgba(20, 33, 61, 0) 76%
   );
+  /* The DSH 0.4 Plugins workspace has its own inner navigation rail and
+     sticky header. They echo the rail and title-band mist in a slightly
+     cooler cyan-blue and a slightly softer periwinkle-blue, respectively. */
+  --plb-plugin-rail-tint: linear-gradient(
+    180deg,
+    rgba(64, 140, 184, 0.17) 0%,
+    rgba(48, 108, 151, 0.11) 16%,
+    rgba(34, 80, 120, 0.055) 34%,
+    rgba(24, 57, 94, 0.0175) 54%,
+    rgba(20, 33, 61, 0) 70%
+  );
+  --plb-plugin-bar-tint: radial-gradient(
+    92% 220% at 6% 0%,
+    rgba(88, 136, 190, 0.175) 0%,
+    rgba(68, 108, 162, 0.115) 30%,
+    rgba(47, 81, 130, 0.05) 60%,
+    rgba(20, 33, 61, 0) 88%
+  );
 }
 
 /* Daylight keeps the same signs as ink-blue Azure: deeper cyan/sapphire
@@ -781,6 +799,21 @@ body:not([data-ds-dark-theme]) {
     rgba(58, 124, 165, 0.24) 0%,
     rgba(83, 143, 182, 0.15) 36%,
     rgba(241, 247, 255, 0) 76%
+  );
+  --plb-plugin-rail-tint: linear-gradient(
+    180deg,
+    rgba(63, 139, 174, 0.095) 0%,
+    rgba(72, 136, 168, 0.06) 16%,
+    rgba(86, 149, 180, 0.0325) 34%,
+    rgba(118, 166, 192, 0.012) 54%,
+    rgba(241, 247, 255, 0) 70%
+  );
+  --plb-plugin-bar-tint: radial-gradient(
+    92% 220% at 6% 0%,
+    rgba(91, 135, 186, 0.11) 0%,
+    rgba(80, 128, 178, 0.07) 30%,
+    rgba(100, 149, 192, 0.03) 60%,
+    rgba(241, 247, 255, 0) 90%
   );
 }
 
@@ -921,6 +954,16 @@ body [data-plugin-panel] [data-plugin-bar]::before {
   background-size: 560px 460px;
 }
 
+/* DSH 0.4 replaced that pseudo-element plate with an opaque background on
+   the bar itself. Paint the dust directly on the new sticky bar so its
+   header continues the same star field instead of becoming a plain strip. */
+body [data-plugin-panel]:has([data-plugin-body]) [data-plugin-bar] {
+  background-image: var(--plb-dust-page), var(--plb-plugin-bar-tint);
+  background-repeat: repeat, no-repeat;
+  background-position: 0 0, 0 0;
+  background-size: 560px 460px, 100% 100%;
+}
+
 /* Task detail opens an opaque split pane; give that pane the same calm field. */
 body [data-testid="task-manager-page"] aside {
   background-image: var(--plb-dust-page);
@@ -938,6 +981,25 @@ body [data-testid="task-manager-page"] {
   background-repeat: repeat, no-repeat, no-repeat;
   background-position: 0 0, center center, center center;
   background-size: 560px 460px, 66.666% auto, 100% 100%;
+}
+
+/* DSH 0.4 splits the Plugins page into an inner navigation rail and a
+   detail pane. The host moved the main column to the right of that rail,
+   so keep the Crab behind that column: align its centre optically by half
+   the rail's measured width. On the older single-column page the variable
+   stays at zero and the Nebula remains centred on the whole page. */
+body [data-plugin-panel] {
+  background-position: 0 0, calc(50% + var(--plb-plugin-nebula-shift, 0px)) 50%, center center;
+}
+
+/* On the split Plugins workspace, carry a cool upward mist over the new inner
+   rail. It is a root layer sized to the measured rail, so the dust and nebula
+   above it stay crisp; the header uses the matching periwinkle wash above. */
+body [data-plugin-panel]:has([data-plugin-body]) {
+  background-image: var(--plb-dust-page), var(--plb-crab-nebula), var(--plb-ambient-meteors), var(--plb-plugin-rail-tint);
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+  background-position: 0 0, calc(50% + var(--plb-plugin-nebula-shift, 0px)) 50%, center center, 0 0;
+  background-size: 560px 460px, 66.666% auto, 100% 100%, var(--plb-plugin-rail-span, 0px) 100%;
 }
 
 html[data-windows-titlebar] div:has(> [data-shell-overlay]):has(> [data-shell-bottom])::before {
@@ -1134,8 +1196,11 @@ div[data-phase]:has(> [data-slot="conversation.header"]):has([data-pleiades-back
             '--plb-dust-sidebar', '--plb-dust-compact', '--plb-dust-dialog', '--plb-dust-page',
             '--plb-motif-topbar', '--plb-ambient-meteors',
             '--plb-topbar-scene', '--plb-topbar-repeat', '--plb-topbar-size', '--plb-settings-band',
+            '--plb-plugin-nebula-shift', '--plb-plugin-rail-span',
           ];
           const states = new Map();
+          const observedSplitters = new Set();
+          const splitterGeometry = new ResizeObserver(() => schedule());
           let frame = 0;
           let lastConversationKey;
           let lastTheme;
@@ -1230,6 +1295,34 @@ div[data-phase]:has(> [data-slot="conversation.header"]):has([data-pleiades-back
               element.style.setProperty('--plb-motif-topbar', topbarTile(seed ^ 0x1b873593, 1.3, light));
             }
           };
+          const alignPageNebula = (element, kind, liveSplitters) => {
+            if (kind !== 'page' || !element.matches('[data-plugin-panel]')) return;
+            const list = element.querySelector('[data-plugin-scroll-list]');
+            const navigation = list?.closest('nav');
+            const rail = navigation?.parentElement;
+            if (!rail) {
+              element.style.removeProperty('--plb-plugin-nebula-shift');
+              element.style.removeProperty('--plb-plugin-rail-span');
+              return;
+            }
+            liveSplitters.add(rail);
+            if (!observedSplitters.has(rail)) {
+              observedSplitters.add(rail);
+              splitterGeometry.observe(rail);
+            }
+            const rootBox = element.getBoundingClientRect();
+            const railBox = rail.getBoundingClientRect();
+            const span = railBox.right - rootBox.left;
+            if (!Number.isFinite(span) || span < 0) return;
+            const spanValue = `${Math.round(span * 100) / 100}px`;
+            const shiftValue = `${Math.round((span / 2) * 100) / 100}px`;
+            if (element.style.getPropertyValue('--plb-plugin-rail-span') !== spanValue) {
+              element.style.setProperty('--plb-plugin-rail-span', spanValue);
+            }
+            if (element.style.getPropertyValue('--plb-plugin-nebula-shift') !== shiftValue) {
+              element.style.setProperty('--plb-plugin-nebula-shift', shiftValue);
+            }
+          };
           const scan = () => {
             frame = 0;
             syncScrolled();
@@ -1246,10 +1339,12 @@ div[data-phase]:has(> [data-slot="conversation.header"]):has([data-pleiades-back
             lastTheme = light;
             const topbar = getTopbar();
             const candidates = [];
+            const liveSplitters = new Set();
             for (const element of document.querySelectorAll(SELECTORS)) {
               const kind = kindOf(element, topbar);
               if (kind !== undefined) candidates.push([element, kind]);
             }
+            for (const [element, kind] of candidates) alignPageNebula(element, kind, liveSplitters);
             if (topbar !== null) candidates.push([topbar, 'topbar']);
             const composer = candidates.find(([, kind]) => kind === 'composer');
             if (composer !== undefined) {
@@ -1309,6 +1404,11 @@ div[data-phase]:has(> [data-slot="conversation.header"]):has([data-pleiades-back
               clearProps(element);
               states.delete(element);
             }
+            for (const rail of observedSplitters) {
+              if (liveSplitters.has(rail)) continue;
+              splitterGeometry.unobserve(rail);
+              observedSplitters.delete(rail);
+            }
           };
           function schedule() {
             if (frame !== 0) return;
@@ -1324,8 +1424,10 @@ div[data-phase]:has(> [data-slot="conversation.header"]):has([data-pleiades-back
           return () => {
             if (frame !== 0) cancelAnimationFrame(frame);
             observer.disconnect();
+            splitterGeometry.disconnect();
             mutations.disconnect();
             document.removeEventListener('scroll', onConversationScroll, true);
+            observedSplitters.clear();
             for (const element of document.querySelectorAll('[data-conversation-scroll]')) element.removeAttribute('data-pleiades-scrolled');
             document.documentElement.style.removeProperty('--plb-conversation-header-height');
             for (const element of states.keys()) clearProps(element);
